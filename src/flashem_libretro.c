@@ -141,11 +141,17 @@ void retro_deinit(void)
 
 unsigned retro_api_version(void) { return RETRO_API_VERSION; }
 
+/* The release workflow writes the tag here (and into the .info's
+ * display_version) before it builds; a build from a checkout says this. */
+#ifndef FLASHEM_VERSION
+#define FLASHEM_VERSION "0.7"
+#endif
+
 void retro_get_system_info(struct retro_system_info *info)
 {
    memset(info, 0, sizeof(*info));
    info->library_name     = "FlashEm";
-   info->library_version  = "0.1";
+   info->library_version  = FLASHEM_VERSION;
    info->need_fullpath    = true;
    info->valid_extensions = "cue|bin|iso";
    info->block_extract    = true;

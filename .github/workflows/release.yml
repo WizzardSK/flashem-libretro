@@ -45,6 +45,18 @@ jobs:
           # dynarmic and its externals, for the JIT
           submodules: recursive
 
+      # The version RetroArch shows: the tag, in the core and in its .info
+      - name: Version
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          v="${TAG#v}"
+          # perl, not sed -i: the macOS runner's sed wants a suffix argument
+          V="$v" perl -pi -e 's/^#define FLASHEM_VERSION .*/#define FLASHEM_VERSION "$ENV{V}"/' src/flashem_libretro.c
+          V="$v" perl -pi -e 's/^display_version = .*/display_version = "$ENV{V}"/' flashem_libretro.info
+          grep -n "define FLASHEM_VERSION\|^display_version" src/flashem_libretro.c flashem_libretro.info
+
       # The core needs nothing beyond a C compiler and libm.
       # MSYS2 rather than MSVC: the makefile is GNU make and the core is C,
       # so mingw-w64 builds it as it stands.
@@ -207,6 +219,18 @@ jobs:
       - uses: actions/checkout@main
         with:
           submodules: recursive
+
+      # The version RetroArch shows: the tag, in the core and in its .info
+      - name: Version
+        shell: bash
+        env:
+          TAG: ${{ inputs.tag }}
+        run: |
+          v="${TAG#v}"
+          # perl, not sed -i: the macOS runner's sed wants a suffix argument
+          V="$v" perl -pi -e 's/^#define FLASHEM_VERSION .*/#define FLASHEM_VERSION "$ENV{V}"/' src/flashem_libretro.c
+          V="$v" perl -pi -e 's/^display_version = .*/display_version = "$ENV{V}"/' flashem_libretro.info
+          grep -n "define FLASHEM_VERSION\|^display_version" src/flashem_libretro.c flashem_libretro.info
 
       # dynarmic for the 64-bit ABIs (its backends are arm64 and x64; the
       # 32-bit cores keep the interpreter). Boost is headers only, copied

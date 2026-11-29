@@ -6,7 +6,7 @@ corename = "FlashEm"
 categories = "Emulator"
 license = "MIT"
 permissions = ""
-display_version = "0.6"
+display_version = "0.7"
 
 # Hardware Information
 manufacturer = "VTech"
