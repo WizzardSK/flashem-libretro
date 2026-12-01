@@ -1,0 +1,264 @@
+diff --git a/src/dynarmic/CMakeLists.txt b/src/dynarmic/CMakeLists.txt
+index b234cd26..3093be74 100644
+--- a/src/dynarmic/CMakeLists.txt
++++ b/src/dynarmic/CMakeLists.txt
+@@ -379,6 +379,8 @@ if ("arm64" IN_LIST ARCHITECTURE)
+         backend/arm64/stack_layout.h
+         backend/arm64/verbose_debugging_output.cpp
+         backend/arm64/verbose_debugging_output.h
++        backend/arm64/switch2_code_block.cpp
++        backend/arm64/switch2_code_block.h
+         common/spin_lock_arm64.cpp
+         common/spin_lock_arm64.h
+     )
+@@ -485,7 +487,7 @@ elseif (APPLE)
+             backend/exception_handler_macos_mig.c
+         )
+     endif()
+-elseif (UNIX)
++elseif (UNIX AND NOT NINTENDO_SWITCH2)
+     if (CMAKE_SYSTEM_NAME STREQUAL "Linux")
+         target_link_libraries(dynarmic PRIVATE rt)
+     endif()
+diff --git a/src/dynarmic/backend/arm64/a32_address_space.cpp b/src/dynarmic/backend/arm64/a32_address_space.cpp
+index bbdf925f..f67eea57 100644
+--- a/src/dynarmic/backend/arm64/a32_address_space.cpp
++++ b/src/dynarmic/backend/arm64/a32_address_space.cpp
+@@ -362,7 +362,7 @@ void A32AddressSpace::EmitPrelude() {
+ 
+     prelude_info.end_of_prelude = code.offset();
+ 
+-    mem.invalidate_all();
++    mem.invalidate(mem.ptr(), static_cast<size_t>(code.offset()));
+     ProtectCodeMemory();
+ }
+ 
+diff --git a/src/dynarmic/backend/arm64/address_space.cpp b/src/dynarmic/backend/arm64/address_space.cpp
+index 2c7ae777..029799c8 100644
+--- a/src/dynarmic/backend/arm64/address_space.cpp
++++ b/src/dynarmic/backend/arm64/address_space.cpp
+@@ -23,7 +23,7 @@ namespace Dynarmic::Backend::Arm64 {
+ AddressSpace::AddressSpace(size_t code_cache_size)
+         : code_cache_size(code_cache_size)
+         , mem(code_cache_size)
+-        , code(mem.ptr(), mem.ptr())
++        , code(mem.wptr(), mem.ptr())
+         , fastmem_manager(exception_handler) {
+     ASSERT_MSG(code_cache_size <= 128 * 1024 * 1024, "code_cache_size > 128 MiB not currently supported");
+ 
+@@ -136,7 +136,7 @@ void AddressSpace::Link(EmittedBlockInfo& block_info) {
+     using namespace oaknut::util;
+ 
+     for (auto [ptr_offset, target] : block_info.relocations) {
+-        CodeGenerator c{mem.ptr(), mem.ptr()};
++        CodeGenerator c{mem.wptr(), mem.ptr()};
+         c.set_xptr(reinterpret_cast<u32*>(block_info.entry_point + ptr_offset));
+ 
+         switch (target) {
+@@ -276,7 +276,7 @@ void AddressSpace::LinkBlockLinks(const CodePtr entry_point, const CodePtr targe
+     using namespace oaknut::util;
+ 
+     for (auto [ptr_offset, type] : block_relocations_list) {
+-        CodeGenerator c{mem.ptr(), mem.ptr()};
++        CodeGenerator c{mem.wptr(), mem.ptr()};
+         c.set_xptr(reinterpret_cast<u32*>(entry_point + ptr_offset));
+ 
+         switch (type) {
+diff --git a/src/dynarmic/backend/arm64/address_space.h b/src/dynarmic/backend/arm64/address_space.h
+index 835566bd..89d26875 100644
+--- a/src/dynarmic/backend/arm64/address_space.h
++++ b/src/dynarmic/backend/arm64/address_space.h
+@@ -9,7 +9,7 @@
+ #include <optional>
+ 
+ #include <mcl/stdint.hpp>
+-#include <oaknut/code_block.hpp>
++#include "dynarmic/backend/arm64/switch2_code_block.h"
+ #include <oaknut/oaknut.hpp>
+ #include <tsl/robin_map.h>
+ #include <tsl/robin_set.h>
+diff --git a/src/dynarmic/backend/arm64/switch2_code_block.cpp b/src/dynarmic/backend/arm64/switch2_code_block.cpp
+new file mode 100644
+index 00000000..94bfa946
+--- /dev/null
++++ b/src/dynarmic/backend/arm64/switch2_code_block.cpp
+@@ -0,0 +1,64 @@
++/* SPDX-License-Identifier: MIT */
++
++#include "dynarmic/backend/arm64/switch2_code_block.h"
++
++#include <cstdio>
++#include <cstdlib>
++#include <new>
++
++#include <kaihen.h>
++#include <switch.h>
++
++namespace oaknut {
++
++struct CodeBlock::Impl {
++    ::Jit jit;
++};
++
++CodeBlock::CodeBlock(std::size_t size) {
++    impl = new Impl{};
++    const ::Result rc = jitCreate(&impl->jit, size);
++    if (R_FAILED(rc)) {
++        std::printf("[JIT] jitCreate failed: %08X\n", static_cast<unsigned>(rc));
++        delete impl;
++        throw std::bad_alloc{};
++    }
++    // Code is patched while the rest of it stays mapped (and may be running):
++    // that takes a writable view apart from the running one, which the
++    // unmap-write-map kind of JIT does not have.
++    if (impl->jit.type != JitType_CodeMemory && impl->jit.rw_addr == impl->jit.src_addr) {
++        std::printf("[JIT] no separate writable view of the code\n");
++        jitClose(&impl->jit);
++        delete impl;
++        throw std::bad_alloc{};
++    }
++    m_rx = static_cast<std::uint32_t*>(impl->jit.rx_addr);
++    m_rw = static_cast<std::uint32_t*>(impl->jit.rw_addr);
++}
++
++CodeBlock::~CodeBlock() {
++    const ::Result rc = jitClose(&impl->jit);
++    if (R_FAILED(rc))
++        std::printf("[JIT] jitClose failed: %08X\n", static_cast<unsigned>(rc));
++    delete impl;
++}
++
++void CodeBlock::invalidate(std::uint32_t* mem, std::size_t size) {
++    if (!size)
++        return;
++    const std::size_t offset = reinterpret_cast<std::uintptr_t>(mem) - reinterpret_cast<std::uintptr_t>(m_rx);
++    void* const written = reinterpret_cast<std::uint8_t*>(m_rw) + offset;
++    if (impl->jit.type == JitType_CodeMemory) {
++        armDCacheFlush(written, size);
++    } else {
++        const ::Result rc = kaihenPublishJitAlias(&impl->jit, offset, written, size);
++        if (R_FAILED(rc)) {
++            // what would run next is not the code that was translated
++            std::printf("[JIT] publishing code failed: %08X\n", static_cast<unsigned>(rc));
++            std::abort();
++        }
++    }
++    armICacheInvalidate(mem, size);
++}
++
++}  // namespace oaknut
+diff --git a/src/dynarmic/backend/arm64/switch2_code_block.h b/src/dynarmic/backend/arm64/switch2_code_block.h
+new file mode 100644
+index 00000000..54db78bf
+--- /dev/null
++++ b/src/dynarmic/backend/arm64/switch2_code_block.h
+@@ -0,0 +1,36 @@
++/* flashem: the code memory of a Switch 2 (libounce) build, in place of
++ * oaknut::CodeBlock. Code is written at wptr() and runs at ptr(); invalidate
++ * makes what was written visible there.
++ * SPDX-License-Identifier: MIT
++ */
++
++#pragma once
++
++#include <cstddef>
++#include <cstdint>
++
++namespace oaknut {
++
++class CodeBlock {
++public:
++    /// Throws std::bad_alloc where the process gets no JIT.
++    explicit CodeBlock(std::size_t size);
++    ~CodeBlock();
++
++    CodeBlock(const CodeBlock&) = delete;
++    CodeBlock& operator=(const CodeBlock&) = delete;
++
++    std::uint32_t* ptr() const { return m_rx; }
++    std::uint32_t* wptr() const { return m_rw; }
++
++    /// mem is an address of the running view (ptr()).
++    void invalidate(std::uint32_t* mem, std::size_t size);
++
++private:
++    struct Impl;
++    Impl* impl;
++    std::uint32_t* m_rx;
++    std::uint32_t* m_rw;
++};
++
++}  // namespace oaknut
+diff --git a/src/dynarmic/common/spin_lock_arm64.cpp b/src/dynarmic/common/spin_lock_arm64.cpp
+index ccf807e2..e865c93c 100644
+--- a/src/dynarmic/common/spin_lock_arm64.cpp
++++ b/src/dynarmic/common/spin_lock_arm64.cpp
+@@ -3,9 +3,6 @@
+  * SPDX-License-Identifier: 0BSD
+  */
+ 
+-#include <mutex>
+-
+-#include <oaknut/code_block.hpp>
+ #include <oaknut/oaknut.hpp>
+ 
+ #include "dynarmic/backend/arm64/abi.h"
+@@ -35,52 +32,16 @@ void EmitSpinLockUnlock(oaknut::CodeGenerator& code, oaknut::XReg ptr) {
+     code.STLR(WZR, ptr);
+ }
+ 
+-namespace {
+-
+-struct SpinLockImpl {
+-    SpinLockImpl();
+-
+-    void Initialize();
+-
+-    oaknut::CodeBlock mem;
+-    oaknut::CodeGenerator code;
+-
+-    void (*lock)(volatile int*);
+-    void (*unlock)(volatile int*);
+-};
+-
+-std::once_flag flag;
+-SpinLockImpl impl;
+-
+-SpinLockImpl::SpinLockImpl()
+-        : mem{4096}
+-        , code{mem.ptr(), mem.ptr()} {}
+-
+-void SpinLockImpl::Initialize() {
+-    mem.unprotect();
+-
+-    lock = code.xptr<void (*)(volatile int*)>();
+-    EmitSpinLockLock(code, X0);
+-    code.RET();
+-
+-    unlock = code.xptr<void (*)(volatile int*)>();
+-    EmitSpinLockUnlock(code, X0);
+-    code.RET();
+-
+-    mem.protect();
+-    mem.invalidate_all();
+-}
+-
+-}  // namespace
+-
++// flashem: no code block (and no JIT mapping) for these two on the Switch 2
+ void SpinLock::Lock() {
+-    std::call_once(flag, &SpinLockImpl::Initialize, impl);
+-    impl.lock(&storage);
++    while (__atomic_exchange_n(&storage, 1, __ATOMIC_ACQUIRE)) {
++        while (__atomic_load_n(&storage, __ATOMIC_RELAXED)) {
++        }
++    }
+ }
+ 
+ void SpinLock::Unlock() {
+-    std::call_once(flag, &SpinLockImpl::Initialize, impl);
+-    impl.unlock(&storage);
++    __atomic_store_n(&storage, 0, __ATOMIC_RELEASE);
+ }
+ 
+ }  // namespace Dynarmic

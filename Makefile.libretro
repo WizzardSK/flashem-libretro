@@ -92,10 +92,11 @@ else ifeq ($(platform), emscripten)
 
 # ── Switch 2 (libounce) ──────────────────────────────────────
 # A dynamic core: a shared object turned into an NRO by elf2nro. The ARM9 runs
-# on the interpreter (no JIT=1 here).
+# on the interpreter without JIT=1.
 else ifeq ($(platform), libounce)
 	include $(DEVKITPRO)/libounce/switch2_rules
 	CC := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc
+	CXX := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-g++
 	TARGET := $(TARGET_NAME)_libretro_libounce.nro
 	TARGET_ELF := $(TARGET:.nro=.elf)
 	fpic := $(SWITCH2_SHARED_ARCH)
@@ -142,6 +143,12 @@ ifeq ($(JIT), 1)
 DYNARMIC_BUILD ?= build/dynarmic
 ifeq ($(wildcard $(DYNARMIC_BUILD)/libs.txt),)
 DYNARMIC_CMAKE_ARGS := -DCMAKE_C_COMPILER=$(firstword $(CC)) -DCMAKE_CXX_COMPILER=$(firstword $(CXX))
+# the toolchain file has the compilers and flags; the buildbot's environment
+# (switch2vars.sh) would give the linker specs a second time
+ifeq ($(platform), libounce)
+DYNARMIC_CMAKE_ARGS := -DCMAKE_TOOLCHAIN_FILE=$(DEVKITPRO)/libounce/cmake/Switch2.cmake -DOUNCE_SHARED=ON
+DYNARMIC_ENV := env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS -u LIBS -u CC -u CXX SWITCH2=1
+endif
 ifneq (,$(findstring mingw,$(CC)))
 ifneq ($(OS),Windows_NT)
 DYNARMIC_CMAKE_ARGS += -DCMAKE_SYSTEM_NAME=Windows
@@ -153,7 +160,7 @@ DYNARMIC_CMAKE_ARGS += -DCMAKE_OSX_ARCHITECTURES=arm64
 endif
 endif
 $(info Building dynarmic into $(DYNARMIC_BUILD))
-DYNARMIC_STATUS := $(shell sh $(CORE_DIR)/tools/build_dynarmic.sh $(DYNARMIC_BUILD) $(DYNARMIC_CMAKE_ARGS) >&2 && echo ok)
+DYNARMIC_STATUS := $(shell $(DYNARMIC_ENV) sh $(CORE_DIR)/tools/build_dynarmic.sh $(DYNARMIC_BUILD) $(DYNARMIC_CMAKE_ARGS) >&2 && echo ok)
 ifneq ($(DYNARMIC_STATUS),ok)
 $(error Building dynarmic failed (tools/build_dynarmic.sh))
 endif
@@ -165,6 +172,9 @@ CFLAGS   += -DFLASHEM_JIT
 OBJECTS  += $(CORE_DIR)/src/jit.lr.o
 ifeq ($(platform), osx)
 LIBS     += $(DYNARMIC_LIBS)
+else ifeq ($(platform), libounce)
+CXXFLAGS += $(CPPFLAGS) -I$(LIBNX)/include -D_GNU_SOURCE
+LIBS     += -Wl,--start-group $(DYNARMIC_LIBS) -Wl,--end-group
 else
 LIBS     += -Wl,--start-group $(DYNARMIC_LIBS) -Wl,--end-group -static-libstdc++
 endif
