@@ -1,0 +1,35 @@
+# The Switch 2 JIT on Linux arm64: dynarmic with tools/dynarmic_switch2.patch
+# and tools/switch2/code_block_sim.cpp in place of the libounce code block.
+name: switch 2 sim
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [switch2]
+    paths: ['tools/**', 'src/jit.cpp', '.github/workflows/switch2-sim.yml']
+
+jobs:
+  sim:
+    strategy:
+      matrix:
+        kind: [sim, plain]
+    runs-on: ubuntu-22.04-arm
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+      - name: Build
+        run: |
+          export CC=gcc-12 CXX=g++-12
+          if [ ${{ matrix.kind }} = sim ]; then
+            git -C external/dynarmic apply ../../tools/dynarmic.patch
+            git -C external/dynarmic apply ../../tools/dynarmic_switch2.patch
+            cp tools/switch2/code_block_sim.cpp external/dynarmic/src/dynarmic/backend/arm64/switch2_code_block.cpp
+            sed -i 's/^#ifdef __SWITCH2__/#if 1/' src/jit.cpp
+          fi
+          make -f Makefile.libretro JIT=1 -j4 CC=gcc-12 CXX=g++-12
+          mv flashem_libretro.so flashem${{ matrix.kind }}_libretro.so
+      - uses: actions/upload-artifact@v4
+        with:
+          name: flashem-${{ matrix.kind }}
+          path: "*_libretro.so"
