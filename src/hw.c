@@ -30,7 +30,8 @@
 #include <string.h>
 #include <time.h>
 #include <math.h>
-#if !defined(_WIN32)
+/* the Switch (devkitA64) has no pseudo-terminals */
+#if !defined(_WIN32) && !defined(__SWITCH__)
 #define UART_LINK 1
 #include <errno.h>
 #include <fcntl.h>

@@ -90,6 +90,20 @@ else ifeq ($(platform), emscripten)
 	TARGET := $(TARGET_NAME)_libretro_emscripten.bc
 	STATIC_LINKING = 1
 
+# ── Switch 2 (libounce) ──────────────────────────────────────
+# A dynamic core: a shared object turned into an NRO by elf2nro. The ARM9 runs
+# on the interpreter (no JIT=1 here).
+else ifeq ($(platform), libounce)
+	include $(DEVKITPRO)/libounce/switch2_rules
+	CC := $(DEVKITPRO)/devkitA64/bin/aarch64-none-elf-gcc
+	TARGET := $(TARGET_NAME)_libretro_libounce.nro
+	TARGET_ELF := $(TARGET:.nro=.elf)
+	fpic := $(SWITCH2_SHARED_ARCH)
+	CFLAGS += $(CPPFLAGS) -I$(LIBNX)/include
+	SHARED := -specs=$(SWITCH2_SHARED_SPECS) -shared -Wl,-soname,$(TARGET) \
+		-Wl,--version-script=$(abspath $(CORE_DIR)/link.T) -Wl,-Bsymbolic
+	LDFLAGS += $(SWITCH2_SHARED_LIBPATHS) $(OVERLAY_LIBPATHS)
+
 # ── Windows (MinGW) ──────────────────────────────────────────
 else
 	TARGET := $(TARGET_NAME)_libretro.dll
@@ -158,6 +172,7 @@ endif
 LINK     := $(CXX)
 endif
 
+.DEFAULT_GOAL := all
 all: $(TARGET)
 
 # Header dependencies, written by the compiler and read back (see Makefile).
@@ -168,6 +183,12 @@ DEPS    := $(OBJECTS:.o=.d)
 ifeq ($(STATIC_LINKING), 1)
 $(TARGET): $(OBJECTS)
 	$(AR) rcs $@ $(OBJECTS)
+else ifeq ($(platform), libounce)
+$(TARGET_ELF): $(OBJECTS)
+	$(LINK) $(fpic) $(SHARED) $(LDFLAGS) -o $@ $(OBJECTS) $(LIBS)
+
+$(TARGET): $(TARGET_ELF)
+	$(DEVKITPRO)/tools/bin/elf2nro $< $@
 else
 $(TARGET): $(OBJECTS)
 	$(LINK) $(fpic) $(SHARED) $(LDFLAGS) -o $@ $(OBJECTS) $(LIBS)
@@ -180,6 +201,6 @@ endif
 	$(CXX) $(CXXFLAGS) -c -o $@ $<
 
 clean:
-	rm -f $(OBJECTS) $(DEPS) $(TARGET)
+	rm -f $(OBJECTS) $(DEPS) $(TARGET) $(TARGET_ELF)
 
 .PHONY: all clean

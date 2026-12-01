@@ -20,3 +20,5 @@ flashem
 *.win.o
 *.exe
 *.d
+*.nro
+*.elf
