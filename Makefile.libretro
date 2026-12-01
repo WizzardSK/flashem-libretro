@@ -100,7 +100,9 @@ else ifeq ($(platform), libounce)
 	TARGET_ELF := $(TARGET:.nro=.elf)
 	fpic := $(SWITCH2_SHARED_ARCH)
 	CFLAGS += $(CPPFLAGS) -I$(LIBNX)/include
-	SHARED := -specs=$(SWITCH2_SHARED_SPECS) -shared -Wl,-soname,$(TARGET) \
+	# switch2vars.sh with OUNCE_SHARED=1 (the buildbot) has the specs in LDFLAGS
+	# already; given twice, the linker script is an error
+	SHARED := $(if $(findstring switch_shared.specs,$(LDFLAGS)),,-specs=$(SWITCH2_SHARED_SPECS)) -shared -Wl,-soname,$(TARGET) \
 		-Wl,--version-script=$(abspath $(CORE_DIR)/link.T) -Wl,-Bsymbolic
 	LDFLAGS += $(SWITCH2_SHARED_LIBPATHS) $(OVERLAY_LIBPATHS)
 
