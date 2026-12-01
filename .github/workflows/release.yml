@@ -1,19 +1,13 @@
-name: Build and release
+name: Build
 
-# Asked for in issue #2. Started by hand rather than on every push: this is an
-# emulator under active reverse engineering, and a release should be a moment
-# someone chose, not a side effect of a commit.
+# Started by hand. The builds are artifacts of the run, nothing is published.
 on:
   workflow_dispatch:
     inputs:
       tag:
-        description: 'Tag for the release (e.g. v0.1)'
+        description: 'Version to put in the core (e.g. v0.1)'
         type: string
         required: true
-      release:
-        description: 'Publish the builds as a release'
-        type: boolean
-        default: true
 
 jobs:
   build:
@@ -278,58 +272,3 @@ jobs:
           name: flashem-android
           path: dist/*
           compression-level: 0
-
-  release:
-    name: Publish
-    needs: [build, android]
-    if: inputs.release
-    runs-on: ubuntu-24.04
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@main
-
-      - uses: actions/download-artifact@main
-        with:
-          path: artifacts
-          merge-multiple: true
-
-      - name: Publish
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          ls -la artifacts
-          {
-            echo "FlashEm, an emulator for the VTech V.Flash (V.Smile Pro)."
-            echo
-            echo "Games boot to their menus and 3D gameplay renders, with movies and sound, on a model of the real hardware. Still under active reverse engineering: compatibility is not complete - see the status section in the README for where the work stands."
-            echo
-            echo "**libretro core** - drop \`flashem_libretro_<platform>.so\` (or \`.dylib\`, \`.dll\`) into your frontend's \`cores\` directory, and \`flashem_libretro.info\` into its \`info\` directory. On Android take the file for your device's ABI (arm64-v8a for most phones) and name it \`flashem_libretro_android.so\`. It takes \`.cue\`, \`.bin\` and \`.iso\`."
-            echo
-            echo "**Standalone** - \`flashem-<platform>\` (\`.tar.gz\`, \`.zip\` on Windows) is the emulator on its own, with SDL2. Put the boot ROM \`70004.bin\` beside \`flashem\` (\`flashem.exe\`) and start it: it asks for a disc (\`.cue\`, \`.bin\`, \`.iso\`), or takes one on the command line or dropped on its window; O opens another. Keys: arrows = stick, Z/X/C/V = red/yellow/green/blue, Enter = OK, Backspace = Exit, F11 = fullscreen, Esc = quit (\`flashem --help\` lists the rest). On Linux it needs SDL2 (\`libsdl2-2.0-0\` on Debian/Ubuntu) and, for the disc picker, zenity or kdialog."
-            echo
-            echo "Save states: in the libretro core, with rewind and run-ahead; in the standalone emulator F6 saves and F8 loads \`flashem.state\`, Shift+F6 and Shift+F8 pick the file. A state loads only into the build that made it."
-            echo
-            # What is new: the newest section of the changelog
-            echo "**What's new**"
-            echo
-            awk '/^## /{n++; next} n==1' CHANGELOG.md
-            echo
-            echo "The full list is in [CHANGELOG.md](https://github.com/${{ github.repository }}/blob/master/CHANGELOG.md)."
-            echo
-            echo "Commit: $(git rev-parse --short=8 HEAD)"
-          } > notes.md
-          # One release, always the newest. This is pre-release software and a
-          # row of stale tags - each with a set of cores nobody wants any more -
-          # helps no one, and a link handed to someone in an issue should keep
-          # pointing at something current rather than at whatever was newest the
-          # day it was posted. Re-publishing the same tag replaces it in place.
-          for old in $(gh release list --limit 50 --json tagName --jq '.[].tagName'); do
-            echo "removing previous release $old"
-            gh release delete "$old" --yes --cleanup-tag || true
-          done
-
-          gh release create "${{ inputs.tag }}" artifacts/* \
-            --target "$GITHUB_SHA" \
-            --title "FlashEm ${{ inputs.tag }}" \
-            --notes-file notes.md

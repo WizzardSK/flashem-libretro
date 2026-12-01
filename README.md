@@ -38,7 +38,7 @@ playability across every title, revision, or game mode.
   effects and movie streams, and the CDDA DMA path are implemented. Both
   frontends output 44.1 kHz stereo audio.
 - **Frontends:** the libretro core has been run on Linux (x86_64 and aarch64)
-  and Windows. Releases also carry a macOS arm64 build, and
+  and Windows. The Build workflow also makes a macOS arm64 build, and
   [.gitlab-ci.yml](.gitlab-ci.yml) builds the core with libretro's buildbot
   templates for Windows, Linux, macOS, Android and iOS; those builds compile,
   which does not imply equivalent runtime validation.
@@ -66,14 +66,15 @@ playability across every title, revision, or game mode.
 
 ## Download
 
-The [latest release](https://github.com/WizzardSK/flashem-libretro/releases/latest)
-has the libretro core for Linux (x86_64, aarch64), macOS (arm64), Windows
+There are no releases. The [Build workflow](https://github.com/WizzardSK/flashem-libretro/actions/workflows/release.yml)
+has builds as artifacts of its runs (downloading them takes a GitHub account,
+and they expire): the libretro core for Linux (x86_64, aarch64), macOS (arm64), Windows
 (x86_64) and Android (arm64-v8a, armeabi-v7a, x86_64, x86; name the one for
 your device `flashem_libretro_android.so`), and `flashem_libretro.info`. Put the core in your frontend's `cores`
 directory and the info file in its `info` directory, then follow
 [Required files](#required-files).
 
-It also has the [standalone emulator](#standalone-emulator) for Linux (x86_64,
+The runs also have the [standalone emulator](#standalone-emulator) for Linux (x86_64,
 aarch64, `.tar.gz`), macOS (arm64, `.tar.gz`, with SDL2) and Windows (x86_64,
 `.zip`, with SDL2). On Linux it uses the system's SDL2 (`libsdl2-2.0-0` on
 Debian and Ubuntu).
