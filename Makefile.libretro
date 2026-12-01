@@ -132,6 +132,10 @@ DYNARMIC_CMAKE_ARGS += -DCMAKE_SYSTEM_NAME=Windows
 endif
 endif
 ifeq ($(platform), osx)
+# dynarmic's fastmem handler (not used here, memory goes through callbacks) has
+# mig make arm64 code as well, which the older SDK of the buildbot's x64 Macs
+# can't: OFF leaves the handler out
+DYNARMIC_CMAKE_ARGS += -DMACH_EXC_DEFS_DIR=OFF
 ifneq (,$(findstring arm64,$(LIBRETRO_APPLE_PLATFORM)))
 DYNARMIC_CMAKE_ARGS += -DCMAKE_OSX_ARCHITECTURES=arm64
 endif
