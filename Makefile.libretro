@@ -146,8 +146,8 @@ DYNARMIC_CMAKE_ARGS := -DCMAKE_C_COMPILER=$(firstword $(CC)) -DCMAKE_CXX_COMPILE
 # the toolchain file has the compilers and flags; the buildbot's environment
 # (switch2vars.sh) would give the linker specs a second time
 ifeq ($(platform), libounce)
-DYNARMIC_CMAKE_ARGS := -DCMAKE_TOOLCHAIN_FILE=$(DEVKITPRO)/libounce/cmake/Switch2.cmake -DOUNCE_SHARED=ON
-DYNARMIC_ENV := env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS -u LIBS -u CC -u CXX SWITCH2=1
+DYNARMIC_CMAKE_ARGS := -DCMAKE_TOOLCHAIN_FILE=$(DEVKITPRO)/libounce/cmake/Switch2.cmake -DOUNCE_SHARED=ON -DCMAKE_POLICY_DEFAULT_CMP0167=OLD
+DYNARMIC_ENV := env -u CFLAGS -u CXXFLAGS -u CPPFLAGS -u LDFLAGS -u LIBS -u CC -u CXX CFLAGS=-D_GNU_SOURCE CXXFLAGS=-D_GNU_SOURCE SWITCH2=1
 endif
 ifneq (,$(findstring mingw,$(CC)))
 ifneq ($(OS),Windows_NT)
