@@ -324,7 +324,8 @@ int main(int argc, char **argv) {
     if (!vf) {
         if (!headless)
             SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "FlashEm",
-                disc_path ? "The boot ROM (70004.bin or vflash_us.bin) was not found beside "
+                vflash_bad_rom() ? "The file found as the boot ROM is not one of a V.Flash."
+                : disc_path ? "The boot ROM (70004.bin or vflash_us.bin) was not found beside "
                             "FlashEm, or the disc image could not be opened."
                           : "The boot ROM (70004.bin or vflash_us.bin) was not found. Put it "
                             "beside FlashEm.",

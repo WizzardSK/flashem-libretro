@@ -387,6 +387,15 @@ bool retro_load_game(const struct retro_game_info *game)
    }
 #endif
    s_vf = vflash_create(disc);
+   if (!s_vf && vflash_bad_rom())
+   {
+      static char text[1600];
+      struct retro_message msg = { text, 480 };
+      snprintf(text, sizeof(text), "Not a V.Flash boot ROM: %s", vflash_bad_rom());
+      log_cb(RETRO_LOG_ERROR, "FlashEm: %s\n", text);
+      environ_cb(RETRO_ENVIRONMENT_SET_MESSAGE, &msg);
+      return false;
+   }
    if (!s_vf)
    {
       log_cb(RETRO_LOG_ERROR, "FlashEm: could not start '%s' - is the boot ROM "

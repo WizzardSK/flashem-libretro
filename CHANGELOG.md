@@ -2,6 +2,10 @@
 
 What changed in FlashEm, newest first. Releases are builds of the libretro core and, from v0.3, of the standalone emulator too.
 
+## December 2026
+
+- A file that is not a V.Flash boot ROM (one of the V.Smile, for example, which also has 2 MB) is refused with a message instead of giving a black screen (gouchi).
+
 ## November 2026
 
 - `VFLASH_GETHREADS=n` (for testing, off by default) has n helper threads draw the rows of big triangles with the emulation's own; the picture is the same as on one thread. Drawing is about half of the frame time of Bratz Fashion Pixiez's Music Video Maker (#8, TobiasAR), but on a big.LITTLE Chromebook the helpers only got the slow cores and it ran slower (20-22 fps instead of 23), and on a Ryzen R1606G it gained 1-2 fps over 26 with one helper and nothing with three: most of its triangles are too small to split. It stays off.

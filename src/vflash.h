@@ -63,6 +63,9 @@ extern const char *const vflash_bios_names[];
 /* Only this boot ROM: one of those names, or a path; NULL or "" tries them
  * all in turn. Set it before vflash_create(). */
 void      vflash_set_bios_name(const char *name);
+/* After a vflash_create() that failed for want of a boot ROM: a file that was
+ * found under its name but is no V.Flash boot ROM, else NULL. */
+const char *vflash_bad_rom(void);
 /* NULL if the boot ROM cannot be found or the disc image cannot be opened. */
 VFlash   *vflash_create(const char *disc_path);
 /* Loads a program into RAM and starts the CPU at its entry point instead of the

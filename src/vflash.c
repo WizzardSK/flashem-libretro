@@ -42,6 +42,22 @@ void vflash_set_bios_name(const char *name) {
     snprintf(s_bios_name, sizeof(s_bios_name), "%s", name ? name : "");
 }
 
+static char s_bad_rom[1400];
+
+const char *vflash_bad_rom(void) {
+    return s_bad_rom[0] ? s_bad_rom : NULL;
+}
+
+/* The ARM9 starts at the ROM's first word, which has to lead somewhere: a
+ * branch, as in every known boot ROM (EA00000D), or a load of the PC. A
+ * V.Smile's ROM, also 2 MB, is for another CPU and only gave a black screen. */
+static int starts_like_boot_rom(const uint8_t *rom, long sz) {
+    if (sz < 32) return 0;
+    uint32_t w = rom[0] | rom[1] << 8 | rom[2] << 16 | (uint32_t)rom[3] << 24;
+    return (w >> 24) == 0xEA || (w & 0xFFFFF000u) == 0xE59FF000u
+        || (w & 0xFFFFF000u) == 0xE51FF000u;
+}
+
 static int read_rom(VFlash *vf, const char *path) {
     FILE *f = fopen(path, "rb");
     if (!f) return 0;
@@ -50,7 +66,12 @@ static int read_rom(VFlash *vf, const char *path) {
     fseek(f, 0, SEEK_SET);
     if (sz > 0 && (unsigned long)sz <= ROM_MAX) {
         vf->rom = malloc((size_t)sz);
-        if (vf->rom && fread(vf->rom, 1, (size_t)sz, f) == (size_t)sz) {
+        int whole = vf->rom && fread(vf->rom, 1, (size_t)sz, f) == (size_t)sz;
+        if (whole && !starts_like_boot_rom(vf->rom, sz)) {
+            fprintf(stderr, "[VFlash] %s is not a V.Flash boot ROM\n", path);
+            snprintf(s_bad_rom, sizeof(s_bad_rom), "%s", path);
+        } else if (whole) {
+            s_bad_rom[0] = '\0'; /* this one is taken instead */
             vf->rom_size = (uint32_t)sz;
             fclose(f);
             printf("[VFlash] Boot ROM: %s (%ld bytes)\n", path, sz);
@@ -73,6 +94,7 @@ static int load_rom(VFlash *vf) {
     const char *const *names = s_bios_name[0] ? only : vflash_bios_names;
     char path[1400];
 
+    s_bad_rom[0] = '\0';
     if (strchr(names[0], '/') || strchr(names[0], '\\'))
         return read_rom(vf, names[0]);
     for (int i = 0; s_bios_dir[0] && names[i]; i++) {
