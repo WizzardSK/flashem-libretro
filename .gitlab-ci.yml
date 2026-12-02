@@ -15,7 +15,9 @@
 
 # The JIT on the 64-bit desktops dynarmic has a backend for (x86_64, arm64):
 # Makefile.libretro builds dynarmic itself with CMake when JIT=1. The 32-bit
-# targets, Android and iOS (no JIT allowed there) keep the interpreter.
+# targets, Android and iOS (no JIT allowed there) keep the interpreter, and so
+# does macOS x86_64: its runner has AppleClang 12, which can't build dynarmic's
+# C++20 (concepts).
 .jit:
   variables:
     JIT: "1"
@@ -114,7 +116,6 @@ libretro-build-osx-x64:
   extends:
     - .libretro-osx-x64-make-default
     - .core-defs
-    - .jit
 
 # MacOS ARM 64-bit
 libretro-build-osx-arm64:
