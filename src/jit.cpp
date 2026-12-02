@@ -45,6 +45,7 @@ extern "C" {
 #endif
 #include <array>
 #include <memory>
+#include <new>
 #include <optional>
 #include <vector>
 
@@ -358,7 +359,20 @@ extern "C" int jit_init(ARM9 *cpu) {
     // VFLASH_JITOPT=<hex> (debugging): dynarmic's optimisation flags
     if (getenv("VFLASH_JITOPT"))
         config.optimizations = static_cast<Dynarmic::OptimizationFlag>(strtoul(getenv("VFLASH_JITOPT"), nullptr, 16));
+#ifdef __SWITCH2__
+    // the code is kept twice there (the running and the writable view)
+    config.code_cache_size = 16 * 1024 * 1024;
+    // no JIT for the process: the interpreter runs the code
+    try {
+        b->jit = std::make_unique<Dynarmic::A32::Jit>(config);
+    } catch (const std::bad_alloc &) {
+        printf("[JIT] not available, interpreting\n");
+        delete b;
+        return 0;
+    }
+#else
     b->jit = std::make_unique<Dynarmic::A32::Jit>(config);
+#endif
     g_bridge = b;
     if (getenv("VFLASH_JITPROF")) prof_start();
     // VFLASH_JITSTATS also line-buffers the log and has a thread report
