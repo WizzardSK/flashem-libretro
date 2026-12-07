@@ -4,6 +4,8 @@ What changed in FlashEm, newest first. Releases are builds of the libretro core 
 
 ## December 2026
 
+- Bratz Fashion Pixiez: the letters collected in the garden (CROCUS, DAISY) show above the scene again. The ground and objects near the camera hid them, which the console does not: draws with lighting off (0x84 bit 1) and about an identity rotation, which only those letters were seen to use, skip the depth test (#9, TobiasAR). `VFLASH_HUDZ=0` turns that off.
+- Bratz Fashion Pixiez: the butterfly curtain before a loading screen covers the whole screen, as on the console, not only the clothes rack. Destination alpha (a sprite drawn under 0x88 = 0x42 shows only where a 4444 texture left alpha) now applies only to a tinted sprite, as the main menu's glint is; the curtain is untinted (#9, TobiasAR).
 - A file that is not a V.Flash boot ROM (one of the V.Smile, for example, which also has 2 MB) is refused with a message instead of giving a black screen (gouchi).
 
 ## November 2026

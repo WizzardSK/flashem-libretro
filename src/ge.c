@@ -218,7 +218,9 @@ static uint32_t c555(uint16_t p) {
  * swirls, then a grey gradient "glint" over the same 128x128 - on hardware the
  * glint only shows inside the swirls, tinted by its colour word (gold -> purple,
  * animating; video). Kept apart from the pixels because bit 15 of the surface is
- * the video engine's transparency. VFLASH_DSTA=0 disables. */
+ * the video engine's transparency. Only for a tinted sprite: an untinted one
+ * under 0x42 (the butterfly curtain) is drawn everywhere. VFLASH_DSTA=0
+ * disables. */
 
 static uint32_t opaque(uint16_t *c) {
     return c ? c555(*c) : 0;
@@ -315,7 +317,11 @@ static void sprite(GE *g, uint32_t hdr, uint32_t pc) {
     uint32_t cw = (f & 4) ? rd(g, pc + ((f & 1) ? 20 : 16)) : 0xFFFFFFu;
     int tint = (f & 1) && (cw & 0xFFFFFF) != 0xFFFFFF;
     int t4444 = (f & 1) && (g->tex_fmt & 0x100);
-    int da = dsta && (f & 1) && !t4444 && (blend & 0x43) == 0x42;
+    /* only a tinted one (the glint's colour word animates gold -> purple):
+     * Bratz's butterfly curtain before a loading screen is a white full-screen
+     * sprite under 0x42 too, and on hardware it covers the whole screen, not
+     * only the 4444 faces of the rack drawn before it (#9, Tobias's video) */
+    int da = dsta && tint && !t4444 && (blend & 0x43) == 0x42;
     const uint32_t flat = (f & 1) ? 0 : (rd(g, pc + 16) & 0xFFFF) | 0x100000u;
     const int zal = zalias_active(g);
     for (int y = ys; y < h; y++) {
@@ -986,6 +992,24 @@ static void raster(GE *g, V3 a, V3 b, V3 c) {
      * linear in px with slopes -(c.y - b.y) / area and -(a.y - c.y) / area */
     float s0 = -(c.y - b.y) * rarea, s1 = -(a.y - c.y) * rarea;
     int ztest = zenable && !g->nodepth;
+    /* A heuristic, not known hardware behaviour (#9): Bratz's collected
+     * letters (CROCUS) are the only draws seen with lighting off (0x84 bit 1)
+     * and (about) an identity rotation; the terrain in front of the camera
+     * hid them, the console shows them (TobiasAR). Those draws skip the depth
+     * test. VFLASH_HUDZ=0 turns it off. */
+    {
+        static int hudz = -1;
+        if (hudz < 0) hudz = !getenv("VFLASH_HUDZ") || atoi(getenv("VFLASH_HUDZ"));
+        /* about the identity: the letters turn a little with the camera
+         * (0x41/0x43 = 0xA600 while it rotates; exact identity flickered) */
+        float m[9];
+        for (int i = 0; i < 9; i++) m[i] = fx((uint16_t)g->reg[0x40 + i]);
+        const float d = m[0];
+        int id = d > 0 && fabsf(m[4] - d) < 0.05f * d && fabsf(m[8] - d) < 0.05f * d;
+        for (int i = 0; i < 9 && id; i++)
+            if (i != 0 && i != 4 && i != 8) id = fabsf(m[i]) < 0.1f * d;
+        if (hudz && ztest && !(rflags & 2) && id) ztest = 0;
+    }
     /* The depth test is less-or-equal (zless_on, see filter_init): Bratz
      * draws its selected menu button twice over the same quad, a pale glow
      * and then the "GAME ZONE" banner; a strict test dropped the banner and
