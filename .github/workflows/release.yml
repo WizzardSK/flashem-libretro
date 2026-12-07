@@ -191,10 +191,16 @@ jobs:
           set -e
           mkdir -p standalone/flashem
           cp flashem.exe standalone/flashem/
-          # every MinGW DLL it needs (SDL2 and what SDL2 itself links)
-          for dll in $(ldd flashem.exe | awk '/\/mingw64\//{print $3}'); do
+          # every MinGW DLL it needs (SDL2 and what SDL2 itself links); MSYS2's
+          # SDL2 is sdl2-compat, which loads SDL3.dll at run time, unseen by
+          # ldd ("Failed loading SDL3 library" without it), so SDL3 and what
+          # it links go along when it is there
+          bins=flashem.exe
+          [ -f /mingw64/bin/SDL3.dll ] && bins="$bins /mingw64/bin/SDL3.dll"
+          for dll in $(ldd $bins | awk '/\/mingw64\//{print $3}' | sort -u); do
             cp "$dll" standalone/flashem/
           done
+          [ -f /mingw64/bin/SDL3.dll ] && cp /mingw64/bin/SDL3.dll standalone/flashem/
           ls standalone/flashem
           (cd standalone && zip -r "../dist/flashem-${{ matrix.name }}.zip" flashem)
 
