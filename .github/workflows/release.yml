@@ -58,15 +58,16 @@ jobs:
         if: runner.os == 'Windows'
         uses: msys2/setup-msys2@v2
         with:
-          msystem: MINGW64
+          # UCRT64: MSYS2 no longer builds boost for MINGW64
+          msystem: UCRT64
           update: true
           install: >-
             make
-            mingw-w64-x86_64-gcc
-            mingw-w64-x86_64-SDL2
-            mingw-w64-x86_64-cmake
-            mingw-w64-x86_64-ninja
-            mingw-w64-x86_64-boost
+            mingw-w64-ucrt-x86_64-gcc
+            mingw-w64-ucrt-x86_64-SDL2
+            mingw-w64-ucrt-x86_64-cmake
+            mingw-w64-ucrt-x86_64-ninja
+            mingw-w64-ucrt-x86_64-boost
             git
             zip
 
@@ -196,11 +197,11 @@ jobs:
           # ldd ("Failed loading SDL3 library" without it), so SDL3 and what
           # it links go along when it is there
           bins=flashem.exe
-          [ -f /mingw64/bin/SDL3.dll ] && bins="$bins /mingw64/bin/SDL3.dll"
-          for dll in $(ldd $bins | awk '/\/mingw64\//{print $3}' | sort -u); do
+          [ -f $MINGW_PREFIX/bin/SDL3.dll ] && bins="$bins $MINGW_PREFIX/bin/SDL3.dll"
+          for dll in $(ldd $bins | awk -v p="$MINGW_PREFIX/" 'index($3, p) == 1 {print $3}' | sort -u); do
             cp "$dll" standalone/flashem/
           done
-          [ -f /mingw64/bin/SDL3.dll ] && cp /mingw64/bin/SDL3.dll standalone/flashem/
+          [ -f $MINGW_PREFIX/bin/SDL3.dll ] && cp $MINGW_PREFIX/bin/SDL3.dll standalone/flashem/
           ls standalone/flashem
           (cd standalone && zip -r "../dist/flashem-${{ matrix.name }}.zip" flashem)
 
