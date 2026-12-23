@@ -34,6 +34,11 @@ typedef struct {
 CDROM*   cdrom_create(void);
 void     cdrom_destroy(CDROM *cd);
 int      cdrom_open(CDROM *cd, const char *path);
+/* Opens the disc's files (the cue sheet and the image), as fopen. A path
+ * with a scheme ("saf://...", as Android's storage access hands over),
+ * which only the libretro frontend can open, goes to cdrom_fopen_hook when
+ * the core set one (flashem_libretro.c). */
+extern FILE *(*cdrom_fopen_hook)(const char *path, const char *mode);
 void     cdrom_close(CDROM *cd);
 int      cdrom_read_sector(CDROM *cd, uint32_t lba, uint8_t *buf);
 int      cdrom_read_raw(CDROM *cd, uint32_t lba, uint8_t *buf);   /* 2352 bytes, raw images only */

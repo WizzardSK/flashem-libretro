@@ -3,6 +3,21 @@
 #include <string.h>
 #include <stdio.h>
 
+FILE *(*cdrom_fopen_hook)(const char *path, const char *mode);
+
+/* Whether a path has a scheme: a letter, then letters, digits, '+', '-'
+ * or '.', then "://" (RFC 3986). */
+static int has_scheme(const char *path) {
+    if (!((*path >= 'a' && *path <= 'z') || (*path >= 'A' && *path <= 'Z'))) return 0;
+    const char *p = path + 1;
+    while ((*p >= 'a' && *p <= 'z') || (*p >= 'A' && *p <= 'Z') || (*p >= '0' && *p <= '9') || *p == '+' || *p == '-' || *p == '.') ++p;
+    return !strncmp(p, "://", 3);
+}
+static FILE *open_file(const char *path, const char *mode) {
+    if (cdrom_fopen_hook && has_scheme(path)) return cdrom_fopen_hook(path, mode);
+    return fopen(path, mode);
+}
+
 CDROM* cdrom_create(void)  { return calloc(1, sizeof(CDROM)); }
 
 void cdrom_destroy(CDROM *cd) {
@@ -16,7 +31,7 @@ static int resolve_cue(const char *path, char *binpath, size_t binpath_size) {
     const char *ext = path + len - 4;
     if (strcasecmp(ext, ".cue") != 0) return 0;
 
-    FILE *f = fopen(path, "r");
+    FILE *f = open_file(path, "r");
     if (!f) return 0;
     char line[1024];
     while (fgets(line, sizeof(line), f)) {
@@ -50,7 +65,7 @@ static int resolve_cue(const char *path, char *binpath, size_t binpath_size) {
 
 /* TRACK/INDEX 01 lines of a single-file cue sheet. */
 static void parse_cue_tracks(CDROM *cd, const char *path) {
-    FILE *f = fopen(path, "r");
+    FILE *f = open_file(path, "r");
     if (!f) return;
     char line[1024];
     while (fgets(line, sizeof line, f)) {
@@ -78,7 +93,7 @@ int cdrom_open(CDROM *cd, const char *path) {
         path = resolved;
     }
 
-    cd->fp = fopen(path, "rb");
+    cd->fp = open_file(path, "rb");
     if (!cd->fp) { fprintf(stderr, "[CDROM] Cannot open: %s\n", path); return 0; }
     strncpy(cd->path, path, sizeof(cd->path) - 1);
     fseek(cd->fp, 0, SEEK_END);

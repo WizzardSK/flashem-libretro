@@ -24,6 +24,7 @@
 #endif
 
 #include "libretro.h"
+#include "libretro_vfs.h"
 #include "vflash.h"
 #include "audio.h"
 
@@ -93,6 +94,9 @@ void retro_set_environment(retro_environment_t cb)
    bool no_content = true;
 
    environ_cb = cb;
+   /* A disc from a folder picked through Android's storage access
+    * (saf://) is read through RetroArch's VFS */
+   flashem_vfs_init(cb);
 
    /* The boot ROM, the console's language, which it keeps in its system
     * flash (hw.c), and the ARM9 on dynarmic or on the interpreter it started

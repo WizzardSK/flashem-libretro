@@ -16,6 +16,7 @@ LOCAL_SRC_FILES := \
 	$(CORE_DIR)/src/arm9.c \
 	$(CORE_DIR)/src/cp15.c \
 	$(CORE_DIR)/src/cdrom.c \
+	$(CORE_DIR)/src/libretro_vfs.c \
 	$(CORE_DIR)/src/cdsp.c \
 	$(CORE_DIR)/src/ge.c \
 	$(CORE_DIR)/src/audio.c \
